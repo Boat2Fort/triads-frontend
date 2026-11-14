@@ -4,6 +4,7 @@
 	<div class="w-full flex justify-center items-center gap-2">
 		@let isLoading = store.isFetchingHint() || store.isCheckingTriad();
 		@let hintsDisabledDueToTurns = areHintsDisabledDueToTurns();
+		@let includedHintPending = store.selectedCues().length === 3 && store.isExtraHintPending(store.selectedCues());
 		@for (hint of store.hints(); track hint.id) {
 			<button
 				type="button"
@@ -12,8 +13,8 @@
 				[class.hint-button--busy]="hint.available && isLoading"
 				[class.grayscale]="hintsDisabledDueToTurns"
 				(click)="onHintClick()"
-				[disabled]="!hint.available || isLoading || hintsDisabledDueToTurns"
-				[attr.aria-label]="hint.available ? 'Use a hint' : 'Hint already used'">
+				[disabled]="(!hint.available && !(includedHintPending && hint.id === 2)) || isLoading || hintsDisabledDueToTurns"
+				[attr.aria-label]="includedHintPending && hint.id === 2 ? 'Choose included clue' : hint.available ? 'Use a hint' : 'Hint already used'">
 				@if (hint.available && isLoading) {
 					<span class="loading loading-spinner loading-xs absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2"></span>
 				} @else {

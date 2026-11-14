@@ -39,9 +39,11 @@ function stashSnapshotIfNeeded(
 	if (!activeLetterHintsPresent(state)) {
 		return snapshots
 	}
+	const key = cueSetKey(prevThree)
 	return {
 		...snapshots,
-		[cueSetKey(prevThree)]: {
+		[key]: {
+			pendingExtraHint: snapshots[key]?.pendingExtraHint,
 			keywordLengthHint: state.keywordLengthHint,
 			firstLetterHint: state.firstLetterHint,
 			activeHintType: state.activeHintType,
@@ -102,6 +104,8 @@ const initialState: GlobalState = {
 	solvedTriads: [],
 	hintUsed: false,
 	hintUsedWithOneTurnRemaining: false,
+	hintedTriadSolved: false,
+	hintedTriadCues: null,
 	isFetchingFinalTriadCues: false,
 	isCheckingTriad: false,
 	isCheckingAnswer: false,
@@ -238,6 +242,22 @@ export const GlobalStore = signalStore(
 				return { ...state, triadHintSnapshots: rest, keywordLengthHint: null, firstLetterHint: null, activeHintType: null, usedHintTypes: [] }
 			})
 		},
+		setPendingExtraHint: (cues: string[], pending: boolean) => {
+			patchState(store, (state) => {
+				const key = cueSetKey(cues)
+				const current = state.triadHintSnapshots[key] ?? { keywordLengthHint: null, firstLetterHint: null, activeHintType: null }
+				return { ...state, triadHintSnapshots: { ...state.triadHintSnapshots, [key]: { ...current, pendingExtraHint: pending } } }
+			})
+		},
+		isExtraHintPending: (cues: string[]) => Boolean(store.triadHintSnapshots()[cueSetKey(cues)]?.pendingExtraHint),
+		clearPendingExtraHints: () => {
+			patchState(store, (state) => ({
+				...state,
+				triadHintSnapshots: Object.fromEntries(
+					Object.entries(state.triadHintSnapshots).map(([key, snapshot]) => [key, { ...snapshot, pendingExtraHint: false }]),
+				),
+			}))
+		},
 		setTurns: (turns: TurnAndHint[]) => {
 			patchState(store, (state) => ({ ...state, turns: [...turns] }))
 		},
@@ -281,6 +301,16 @@ export const GlobalStore = signalStore(
 		},
 		setHintUsedWithOneTurnRemaining: (hintUsedWithOneTurnRemaining: boolean) => {
 			patchState(store, (state) => ({ ...state, hintUsedWithOneTurnRemaining }))
+		},
+		setHintedTriadSolved: (hintedTriadSolved: boolean) => {
+			patchState(store, (state) => ({ ...state, hintedTriadSolved }))
+		},
+		setHintedTriadCues: (hintedTriadCues: string[] | null) => {
+			patchState(store, (state) => ({ ...state, hintedTriadCues: hintedTriadCues ? [...hintedTriadCues] : null }))
+		},
+		isHintedTriad: (cues: string[]) => {
+			const hinted = store.hintedTriadCues()
+			return Boolean(hinted && hinted.length === cues.length && hinted.every((cue) => cues.includes(cue)))
 		},
 		setIsFetchingFinalTriadCues: (isFetchingFinalTriadCues: boolean) => {
 			patchState(store, (state) => ({ ...state, isFetchingFinalTriadCues }))
@@ -331,6 +361,8 @@ export const GlobalStore = signalStore(
 				solvedTriads: [],
 				hintUsed: false,
 				hintUsedWithOneTurnRemaining: false,
+				hintedTriadSolved: false,
+				hintedTriadCues: null,
 				isFetchingFinalTriadCues: false,
 				isCheckingTriad: false,
 				isCheckingAnswer: false,

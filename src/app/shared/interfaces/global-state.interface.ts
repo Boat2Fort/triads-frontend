@@ -6,6 +6,7 @@ import { User } from './user.interface'
 
 /** Letter/length hints for a specific trio of cues (keyed by sorted cue set in the store). */
 export interface TriadHintSnapshot {
+	pendingExtraHint?: boolean
 	usedHintTypes?: ('KEYWORD_LENGTH' | 'FIRST_LETTER')[]
 	keywordLengthHint: number | null
 	firstLetterHint: string | null
@@ -35,6 +36,8 @@ export interface GlobalState {
 	solvedTriads: SolvedTriad[]
 	hintUsed: boolean
 	hintUsedWithOneTurnRemaining: boolean
+	hintedTriadSolved: boolean
+	hintedTriadCues: string[] | null
 	gameScore: number
 	cuesToExplode: string[]
 	triadGroupId: string | number | null

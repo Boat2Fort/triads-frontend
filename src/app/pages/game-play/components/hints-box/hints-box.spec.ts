@@ -22,7 +22,16 @@ describe('HintsBox gameplay', () => {
 			providers: [
 				provideHttpClient(),
 				provideHttpClientTesting(),
-				{ provide: ActionSheetController, useValue: { create: jasmine.createSpy('create') } },
+				{
+					provide: ActionSheetController,
+					useValue: {
+						create: jasmine
+							.createSpy('create')
+							.and.returnValue(
+								Promise.resolve({ present: () => Promise.resolve(), dismiss: () => Promise.resolve(), onDidDismiss: () => Promise.resolve() }),
+							),
+					},
+				},
 				{ provide: AssetPreloadService, useValue: { imageVersion: () => 0, getImageUrl: (p: string) => p } },
 			],
 		})
@@ -63,6 +72,51 @@ describe('HintsBox gameplay', () => {
 		expect(store.firstLetterHint()).toBe('B')
 		expect(store.usedHintTypes()).toEqual(['FIRST_LETTER'])
 		expect(store.selectedCues()).toEqual(cues)
+	})
+
+	it('highlights a triad before offering the included clue on the second hint with six cues left', async () => {
+		store.setCues(['PUSH-', 'CAMPAIGN', 'PANIC', 'AIR', 'WINE', 'AUTHORITY'])
+		store.setHints(store.hints().map((hint, i) => ({ ...hint, available: i === 1 })))
+		store.setHintedTriadSolved(true)
+		store.setSelectedCues(['AIR'])
+
+		component.onHintClick()
+		http.expectOne((r) => r.url === 'triads/hint' && r.params.get('preferredCue') === 'AIR').flush({
+			hint: ['AUTHORITY', 'AIR', 'WINE'],
+		})
+
+		expect(store.selectedCues()).toEqual(['AUTHORITY', 'AIR', 'WINE'])
+		expect(store.isExtraHintPending(store.selectedCues())).toBeTrue()
+		expect(store.hints().every((hint) => !hint.available)).toBeTrue()
+		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
+		expect(store.gamePlayState()).toBe(GamePlayState.ACCEPT_ANSWER)
+
+		await Promise.resolve()
+		const sheet = TestBed.inject(ActionSheetController).create as jasmine.Spy
+		expect(sheet).toHaveBeenCalledTimes(1)
+		await Promise.resolve()
+		component.onHintClick()
+		await Promise.resolve()
+		expect(sheet).toHaveBeenCalledTimes(2)
+		const buttons = sheet.calls.mostRecent().args[0].buttons
+		buttons[0].handler()
+		http.expectOne((r) => r.url === 'triads/hint').flush({ hint: ['AUTHORITY', 'AIR', 'WINE'], with: 'KEYWORD_LENGTH', withValue: 4 })
+		expect(store.keywordLengthHint()).toBe(4)
+		expect(store.isExtraHintPending(['AUTHORITY', 'AIR', 'WINE'])).toBeFalse()
+		expect(store.hints().every((hint) => !hint.available)).toBeTrue()
+		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
+	})
+
+	it('uses a first hint on a six cue board to highlight only, even with three selected cues', () => {
+		store.setCues(['PUSH-', 'CAMPAIGN', 'PANIC', 'AIR', 'WINE', 'AUTHORITY'])
+		store.setSelectedCues(['AIR', 'WINE', 'AUTHORITY'])
+		component.onHintClick()
+
+		http.expectOne((r) => r.url === 'triads/hint').flush({ hint: ['PUSH-', 'CAMPAIGN', 'PANIC'] })
+		expect(store.selectedCues()).toEqual(['PUSH-', 'CAMPAIGN', 'PANIC'])
+		expect(store.hints().filter((hint) => hint.available).length).toBe(1)
+		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
+		expect(TestBed.inject(ActionSheetController).create as jasmine.Spy).not.toHaveBeenCalled()
 	})
 
 	it('does not grant a free guess or consume resources after a hint request fails', () => {

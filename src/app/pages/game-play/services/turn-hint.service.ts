@@ -120,8 +120,8 @@ export class TurnHintService {
 		return { turns: updatedTurns, hints, gameEnds: true }
 	}
 
-	getHint(cues: string[], hintExtra?: HintExtra) {
-		const params: { cues: string[]; with?: HintExtra; triadGroupId?: string | number; triadsStep?: string } = { cues }
+	getHint(cues: string[], hintExtra?: HintExtra, preferredCue?: string) {
+		const params: { cues: string[]; with?: HintExtra; preferredCue?: string; triadGroupId?: string | number; triadsStep?: string } = { cues }
 		const triadGroupId = this.store.triadGroupId()
 		if (triadGroupId) {
 			params.triadGroupId = triadGroupId
@@ -131,6 +131,7 @@ export class TurnHintService {
 		if (hintExtra !== undefined) {
 			params.with = hintExtra
 		}
+		if (preferredCue) params.preferredCue = preferredCue
 
 		return this.httpClient.get<{ hint: string[] | null; with?: string; withValue?: string }>('triads/hint', { params })
 	}

@@ -54,6 +54,14 @@ export class HintsBox implements OnDestroy {
 	}
 
 	areHintsDisabledDueToTurns(): boolean {
+		if (this.store.selectedCues().length === 3 && this.store.isExtraHintPending(this.store.selectedCues())) {
+			return (
+				![GamePlayState.PLAYING, GamePlayState.CHECK_SOLUTION, GamePlayState.ACCEPT_ANSWER].includes(this.store.gamePlayState()) ||
+				this.store.isCheckingTriad() ||
+				this.store.isCheckingAnswer() ||
+				this.store.isFetchingHint()
+			)
+		}
 		return (
 			![GamePlayState.PLAYING, GamePlayState.CHECK_SOLUTION, GamePlayState.ACCEPT_ANSWER].includes(this.store.gamePlayState()) ||
 			this.store.isCheckingTriad() ||
@@ -74,14 +82,26 @@ export class HintsBox implements OnDestroy {
 		const selectedCues = this.store.selectedCues()
 		const cues = this.store.cues()
 		const availableCues = cues && cues.length > 0 ? this.store.cues() : this.store.finalTriadCues()
+		if (selectedCues.length === 3 && this.store.isExtraHintPending(selectedCues)) {
+			void this.showHintChoiceSheet(true)
+			return
+		}
 
-		const shouldShowChoice = availableHints === 1 || selectedCues.length === 3 || availableCues?.length === 3
+		const sixCueBoard = availableCues?.length === 6
+		const combinedHint = availableHints === 1 && sixCueBoard && this.store.hintedTriadSolved()
+		const shouldShowChoice = combinedHint || (!sixCueBoard && (availableHints === 1 || selectedCues.length === 3 || availableCues?.length === 3))
 
 		if (!availableCues || availableCues.length === 0) {
 			return
 		}
 
-		if (selectedCues.length === 3) {
+		if (sixCueBoard && availableHints === 2) {
+			this.store.setSelectedCues([])
+			this.useHint()
+			return
+		}
+
+		if (selectedCues.length === 3 && !combinedHint) {
 			this.store.setIsFetchingHint(true)
 			this.subscriptions$.add(
 				this.gamePlayApi.checkTriad(selectedCues).subscribe({
@@ -110,14 +130,44 @@ export class HintsBox implements OnDestroy {
 			return
 		}
 
-		if (shouldShowChoice) {
+		if (combinedHint) {
+			this.useCombinedHint(availableCues)
+		} else if (shouldShowChoice) {
 			this.showHintChoiceSheet()
 		} else {
 			this.useHint()
 		}
 	}
 
-	private async showHintChoiceSheet() {
+	private useCombinedHint(availableCues: string[]) {
+		this.store.setIsFetchingHint(true)
+		this.subscriptions$.add(
+			this.turnHintService.getHint(availableCues, undefined, this.store.selectedCues()[0]).subscribe({
+				next: (result) => {
+					this.store.setIsFetchingHint(false)
+					if (result?.hint?.length !== 3) return
+					const hintCues = result.hint
+					this.store.setSelectedCues(hintCues)
+					this.store.setPendingExtraHint(hintCues, true)
+					const updatedHints = this.turnHintService.useHintToken(this.store.hints())
+					this.store.setHints(updatedHints)
+					this.store.setHintUsage(true)
+					this.store.setHintUsedWithOneTurnRemaining(this.turnHintService.numberOfAvailableTurns(this.store.turns()) === 1)
+					const outcome = this.turnHintService.applyHintOutcome(this.store.turns(), updatedHints, 'CORRECT')
+					this.store.setTurns(outcome.turns)
+					this.store.setGamePlayState(GamePlayState.ACCEPT_ANSWER)
+					this.gamePlayLogic.answerFieldFocus$.next(true)
+					void this.showHintChoiceSheet(true)
+				},
+				error: (error) => {
+					this.store.setIsFetchingHint(false)
+					this.handleApiError(error)
+				},
+			}),
+		)
+	}
+
+	private async showHintChoiceSheet(included = false) {
 		if (this.destroyed || this.activeActionSheet || this.openingActionSheet) return
 		this.openingActionSheet = true
 		try {
@@ -133,7 +183,7 @@ export class HintsBox implements OnDestroy {
 						text: keywordLengthUsed ? 'Number of letters (Already used)' : 'Number of letters',
 						handler: () => {
 							if (!keywordLengthUsed) {
-								this.useHint('KEYWORD_LENGTH')
+								this.useHint('KEYWORD_LENGTH', included)
 							}
 							return !keywordLengthUsed
 						},
@@ -143,7 +193,7 @@ export class HintsBox implements OnDestroy {
 						text: firstLetterUsed ? '1st letter of word (Already used)' : '1st letter of word',
 						handler: () => {
 							if (!firstLetterUsed) {
-								this.useHint('FIRST_LETTER')
+								this.useHint('FIRST_LETTER', included)
 							}
 							return !firstLetterUsed
 						},
@@ -176,9 +226,9 @@ export class HintsBox implements OnDestroy {
 		this.activeActionSheet = null
 	}
 
-	useHint(hintExtra?: 'KEYWORD_LENGTH' | 'FIRST_LETTER') {
+	useHint(hintExtra?: 'KEYWORD_LENGTH' | 'FIRST_LETTER', included = false) {
 		// Prevent hint usage if hints are disabled due to turns being used up
-		if (this.areHintsDisabledDueToTurns()) {
+		if (!included && this.areHintsDisabledDueToTurns()) {
 			return
 		}
 
@@ -217,10 +267,13 @@ export class HintsBox implements OnDestroy {
 							}
 
 							if (triadsForHint?.hint && hasHintCues) {
-								const updatedHints = this.turnHintService.useHintToken(hints)
+								const updatedHints = included ? hints : this.turnHintService.useHintToken(hints)
 								const hintCues = triadsForHint.hint
 								// Selection restoration clears hints, so select before applying the new hint.
 								if (!hadThreeSelected) this.store.setSelectedCues(hintCues)
+								if (this.turnHintService.numberOfAvailableHints(hints) === 2 && !this.store.hintedTriadCues()) {
+									this.store.setHintedTriadCues(hintCues)
+								}
 								// When the player uses a hint with an extra value, show a special hint
 								if (triadsForHint.with === 'KEYWORD_LENGTH') {
 									// Set keyword length hint, but preserve first letter if it exists
@@ -260,12 +313,15 @@ export class HintsBox implements OnDestroy {
 								this.dismissActionSheet()
 
 								this.store.setHints(updatedHints)
+								if (included) this.store.setPendingExtraHint(hadThreeSelected ? selectedCues : triadsForHint.hint, false)
 
 								// Skip the "Check Solution" step
 								this.store.setHintUsage(true)
 								this.store.setHintUsedWithOneTurnRemaining(this.turnHintService.numberOfAvailableTurns(this.store.turns()) === 1)
-								const result = this.turnHintService.applyHintOutcome(this.store.turns(), updatedHints, 'CORRECT')
-								this.store.setTurns(result.turns)
+								if (!included) {
+									const result = this.turnHintService.applyHintOutcome(this.store.turns(), updatedHints, 'CORRECT')
+									this.store.setTurns(result.turns)
+								}
 								this.store.setGamePlayState(GamePlayState.ACCEPT_ANSWER)
 								this.gamePlayLogic.answerFieldFocus$.next(true)
 							}

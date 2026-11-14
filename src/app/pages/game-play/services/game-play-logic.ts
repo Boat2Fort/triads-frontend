@@ -32,6 +32,7 @@ export class GamePlayLogic {
 
 	handleGameWon() {
 		if (this.isGameOver()) return
+		this.store.clearPendingExtraHints()
 		// Score updates
 		const score = this.calculateScore()
 
@@ -62,6 +63,7 @@ export class GamePlayLogic {
 
 	async handleGameLost() {
 		if (this.isGameOver()) return
+		this.store.clearPendingExtraHints()
 		// Score updates
 		const score = this.calculateScore()
 

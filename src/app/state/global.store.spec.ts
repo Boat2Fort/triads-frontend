@@ -60,4 +60,19 @@ describe('GlobalStore triad hint identity', () => {
 		store.setSelectedCues(a)
 		expect(store.usedHintTypes()).toEqual(['KEYWORD_LENGTH', 'FIRST_LETTER'])
 	})
+
+	it('keeps an included clue offer attached to its cue set when another selection is made', () => {
+		store.setPendingExtraHint(a, true)
+		store.setSelectedCues(b)
+		store.setSelectedCues([...a].reverse())
+		expect(store.isExtraHintPending(a)).toBeTrue()
+		store.setPendingExtraHint(a, false)
+		expect(store.isExtraHintPending(a)).toBeFalse()
+	})
+
+	it('remembers which hinted triad was solved independent of later answer attempts', () => {
+		store.setHintedTriadCues(a)
+		expect(store.isHintedTriad([...a].reverse())).toBeTrue()
+		expect(store.isHintedTriad(b)).toBeFalse()
+	})
 })

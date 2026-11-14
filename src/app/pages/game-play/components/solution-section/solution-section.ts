@@ -371,6 +371,7 @@ export class SolutionSection implements OnInit, AfterViewChecked, OnDestroy {
 	private handleAnswerResponse(response: boolean | SolvedTriad) {
 		// This means the answer was correct
 		if (response && typeof response !== 'boolean') {
+			if (this.store.isHintedTriad(response.cues)) this.store.setHintedTriadSolved(true)
 			// Reset deferred turn flag on correct answer (turn was not consumed)
 			this.store.setGamePlayState(GamePlayState.CORRECT_ANSWER)
 			this.store.setHintUsedWithOneTurnRemaining(false)

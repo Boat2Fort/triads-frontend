@@ -57,6 +57,8 @@ interface DailyGameSessionSnapshot {
 	solvedTriads: SolvedTriadInterface[]
 	hintUsed: boolean
 	hintUsedWithOneTurnRemaining: boolean
+	hintedTriadSolved?: boolean
+	hintedTriadCues?: string[] | null
 	gameScore: number
 	unsolvedTriads: SolvedTriadInterface[] | null
 	dailyNextPuzzleAt: string | null
@@ -232,6 +234,8 @@ export class GamePlay implements OnInit, OnDestroy {
 				solvedTriads: this.store.solvedTriads(),
 				hintUsed: this.store.hintUsed(),
 				hintUsedWithOneTurnRemaining: this.store.hintUsedWithOneTurnRemaining(),
+				hintedTriadSolved: this.store.hintedTriadSolved(),
+				hintedTriadCues: this.store.hintedTriadCues(),
 				gameScore: this.store.gameScore(),
 				unsolvedTriads: this.store.unsolvedTriads(),
 				dailyNextPuzzleAt: this.store.dailyNextPuzzleAt(),
@@ -733,6 +737,8 @@ export class GamePlay implements OnInit, OnDestroy {
 		const pendingHintOutcome = sameSelection && session.gamePlayState === GamePlayState.ACCEPT_ANSWER
 		this.store.setHintUsage(pendingHintOutcome && session.hintUsed)
 		this.store.setHintUsedWithOneTurnRemaining(pendingHintOutcome && session.hintUsedWithOneTurnRemaining)
+		this.store.setHintedTriadSolved(session.hintedTriadSolved ?? false)
+		this.store.setHintedTriadCues(session.hintedTriadCues ?? null)
 		this.store.setGameScore(session.gameScore)
 		this.store.setUnsolvedTriads(session.unsolvedTriads)
 		this.store.setDailyStandaloneResult(session.gamePlayState === GamePlayState.WON || session.gamePlayState === GamePlayState.LOST)
