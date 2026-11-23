@@ -89,7 +89,9 @@ export class HintsBox implements OnDestroy {
 
 		const sixCueBoard = availableCues?.length === 6
 		const combinedHint = availableHints === 1 && sixCueBoard && this.store.hintedTriadSolved()
-		const shouldShowChoice = combinedHint || (!sixCueBoard && (availableHints === 1 || selectedCues.length === 3 || availableCues?.length === 3))
+		const secondHintForHighlightedTriad = availableHints === 1 && this.store.isHintedTriad(selectedCues)
+		const shouldShowChoice =
+			secondHintForHighlightedTriad || (!sixCueBoard && (availableHints === 1 || selectedCues.length === 3 || availableCues?.length === 3))
 
 		if (!availableCues || availableCues.length === 0) {
 			return

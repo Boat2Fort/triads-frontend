@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http'
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
-import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing'
+import { ComponentFixture, fakeAsync, flushMicrotasks, TestBed, tick } from '@angular/core/testing'
 import { ActionSheetController } from '@ionic/angular/standalone'
 
 import { AssetPreloadService } from '../../../../shared/services/asset-preload.service'
@@ -74,7 +74,30 @@ describe('HintsBox gameplay', () => {
 		expect(store.selectedCues()).toEqual(cues)
 	})
 
-	it('highlights a triad before offering the included clue on the second hint with six cues left', async () => {
+	it('offers a clue on the second hint for a still-selected highlighted triad on a six cue board', async () => {
+		component.onHintClick()
+		http.expectOne((r) => r.url === 'triads/hint').flush({ hint: cues })
+		expect(store.selectedCues()).toEqual(cues)
+
+		component.onHintClick()
+		http.expectOne((r) => r.url === 'triads/check-triad').flush(true)
+		http.expectNone((r) => r.url === 'triads/hint')
+		expect(store.hints().filter((hint) => hint.available).length).toBe(1)
+		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
+
+		await Promise.resolve()
+		const sheet = TestBed.inject(ActionSheetController).create as jasmine.Spy
+		expect(sheet).toHaveBeenCalledTimes(1)
+		sheet.calls.mostRecent()?.args[0].buttons[1].handler()
+		const req = http.expectOne((r) => r.url === 'triads/hint')
+		expect(req.request.params.get('with')).toBe('FIRST_LETTER')
+		req.flush({ hint: cues, with: 'FIRST_LETTER', withValue: 'B' })
+		expect(store.firstLetterHint()).toBe('B')
+		expect(store.hints().every((hint) => !hint.available)).toBeTrue()
+		expect(store.turns().filter((turn) => turn.available).length).toBe(1)
+	})
+
+	it('highlights a triad before offering the included clue on the second hint with six cues left', fakeAsync(() => {
 		store.setCues(['PUSH-', 'CAMPAIGN', 'PANIC', 'AIR', 'WINE', 'AUTHORITY'])
 		store.setHints(store.hints().map((hint, i) => ({ ...hint, available: i === 1 })))
 		store.setHintedTriadSolved(true)
@@ -91,12 +114,12 @@ describe('HintsBox gameplay', () => {
 		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
 		expect(store.gamePlayState()).toBe(GamePlayState.ACCEPT_ANSWER)
 
-		await Promise.resolve()
+		flushMicrotasks()
 		const sheet = TestBed.inject(ActionSheetController).create as jasmine.Spy
 		expect(sheet).toHaveBeenCalledTimes(1)
-		await Promise.resolve()
+		flushMicrotasks()
 		component.onHintClick()
-		await Promise.resolve()
+		flushMicrotasks()
 		expect(sheet).toHaveBeenCalledTimes(2)
 		const buttons = sheet.calls.mostRecent().args[0].buttons
 		buttons[0].handler()
@@ -105,7 +128,7 @@ describe('HintsBox gameplay', () => {
 		expect(store.isExtraHintPending(['AUTHORITY', 'AIR', 'WINE'])).toBeFalse()
 		expect(store.hints().every((hint) => !hint.available)).toBeTrue()
 		expect(store.turns().filter((turn) => turn.available).length).toBe(2)
-	})
+	}))
 
 	it('uses a first hint on a six cue board to highlight only, even with three selected cues', () => {
 		store.setCues(['PUSH-', 'CAMPAIGN', 'PANIC', 'AIR', 'WINE', 'AUTHORITY'])
@@ -161,6 +184,7 @@ describe('HintsBox gameplay', () => {
 	})
 
 	it('charges an invalid selected triad once and then permits a new selection', fakeAsync(() => {
+		store.setCues([...store.cues()!, 'CARRIER', 'CLAY', 'STOOL'])
 		store.setSelectedCues(['PUSH-', 'AIR', 'WINE'])
 		store.setGamePlayState(GamePlayState.CHECK_SOLUTION)
 		component.onHintClick()
