@@ -20,6 +20,14 @@ _Avoid_: Idle tab, refresh
 The Eastern calendar date recorded whenever the daily view loads any content (playable puzzle, no-schedule, error, or completed result). On re-entry, comparing today's Eastern date against this anchor determines whether the view is stale. Subsumes a loaded puzzle's `puzzleDate` as the single staleness anchor.
 _Avoid_: Loaded date, snapshot date
 
+**Daily Session**:
+A browser's in-progress or finished play of today's Daily Puzzle, kept in local storage and on the server, and restored when the player re-enters. A Daily Session belongs to one puzzle date; one from an earlier date is never restored.
+_Avoid_: Saved game, snapshot (a snapshot is only how a Daily Session is stored)
+
+**Hint**:
+Help a player asks for by spending one of their hint tokens (lifesavers). It either highlights a triad among the cues on the board, or gives a clue about the selected triad's keyword: its length or its first letter. The answer that follows a Hint uses up a turn whether it is right or wrong, except a right answer on the last turn.
+_Avoid_: Lifesaver (that is the token, not the help), clue (only one kind of Hint)
+
 **Score Share Image**:
 The shareable picture a player copies or sends from the daily result screen. It carries the player's score and, in the top-right corner, the Puzzle-Date Badge identifying which day's puzzle the score belongs to. Only daily games produce one.
 _Avoid_: Score card, result screenshot
@@ -33,7 +41,7 @@ The cards shown after a lost game that disclose the unsolved triads and their ma
 _Avoid_: Answer cards, solution boxes
 
 **Eastern Day Watcher**:
-The shared service mechanism that detects rollover. It exposes two distinct signals: a live midnight-timer rollover and a re-entry (focus/visibility) rollover, so consumers can react to each independently.
+The shared mechanism that detects rollover. It exposes two distinct signals: a live midnight-timer rollover and a re-entry (focus/visibility) rollover, so consumers can react to each independently. It also keeps each play route's Load-time Eastern Date, so the re-entry signal fires only when the loaded view is stale.
 _Avoid_: Day timer, midnight watcher
 
 **Classic Extra**:

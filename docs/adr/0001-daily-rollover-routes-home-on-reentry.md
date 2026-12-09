@@ -55,3 +55,7 @@ matches today, so a fresh puzzle loads.
   watcher must preserve the two-callback split or re-entry detection breaks.
 - A player who keeps the completed-result view focused across midnight will see
   an expired countdown until they re-focus the tab; accepted as cosmetic.
+
+## Amendment (2026-12-09)
+
+The Load-time Eastern Date moves **into** the Eastern Day Watcher. Play routes call `markContentLoaded()` whenever they load any content, and the re-entry signal fires only when that marked date is stale. The decision above is unchanged: the anchor is still the source of truth for staleness, not the watcher's internal date key, and the timer and re-entry signals stay separate. Only where the anchor lives has changed. This keeps the requirement from [ADR-0002](./0002-rollover-home-extends-to-classic-extra.md), an anchor on every play route, in one place instead of hand-set fields. See `.scratch/daily-session/spec.md` in the workspace root.

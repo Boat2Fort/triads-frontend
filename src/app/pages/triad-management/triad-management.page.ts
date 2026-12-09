@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common'
 import { HttpClient } from '@angular/common/http'
 import {
 	afterNextRender,
@@ -29,6 +30,7 @@ import { DeleteConfirmationDialog } from './components/delete-confirmation-dialo
 import { EditTriadGroupDialog } from './components/edit-triad-group-dialog/edit-triad-group-dialog'
 import { TriadDailyScheduleHint, TriadGroupCard } from './components/triad-group-card/triad-group-card'
 import { TriadGroup, TriadGroupFormData, TriadGroupStats } from './interfaces/triad-group.interface'
+import { buildVisitorReportRows, VisitorReport } from './interfaces/visitor-report'
 import { TriadManagementApi } from './services/triad-management-api'
 
 interface PublicTriadGroupExport {
@@ -51,38 +53,43 @@ interface CategorizedPublicTriadGroupsExport {
 @Component({
 	selector: 'app-triad-management',
 	standalone: true,
-	imports: [Dialog, TriadGroupCard, AddTriadGroupDialog, EditTriadGroupDialog, DeleteConfirmationDialog, IonModal],
+	imports: [Dialog, TriadGroupCard, AddTriadGroupDialog, EditTriadGroupDialog, DeleteConfirmationDialog, IonModal, DatePipe],
 	templateUrl: './triad-management.page.html',
 	styleUrl: './triad-management.page.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TriadManagementPage implements OnInit, OnDestroy {
-	showMagazineReport = signal(false)
+	showVisitorReport = signal(false)
 
-	magazineReportLoading = signal(false)
+	visitorReportLoading = signal(false)
 
-	magazineReportError = signal(false)
+	visitorReportError = signal(false)
 
-	magazineReport = signal<{ visitors: number; players: number; completed: number; returned: number } | null>(null)
+	visitorReport = signal<VisitorReport | null>(null)
+
+	visitorReportRows = computed(() => {
+		const report = this.visitorReport()
+		return report ? buildVisitorReportRows(report) : []
+	})
 
 	private readonly http = inject(HttpClient)
 
-	openMagazineReport() {
-		this.showMagazineReport.set(true)
-		this.loadMagazineReport()
+	openVisitorReport() {
+		this.showVisitorReport.set(true)
+		this.loadVisitorReport()
 	}
 
-	loadMagazineReport() {
-		this.magazineReportLoading.set(true)
-		this.magazineReportError.set(false)
-		this.http.get<{ visitors: number; players: number; completed: number; returned: number }>('triads/daily/magazine/report').subscribe({
+	loadVisitorReport() {
+		this.visitorReportLoading.set(true)
+		this.visitorReportError.set(false)
+		this.http.get<VisitorReport>('triads/daily/visitor-report').subscribe({
 			next: (report) => {
-				this.magazineReport.set(report)
-				this.magazineReportLoading.set(false)
+				this.visitorReport.set(report)
+				this.visitorReportLoading.set(false)
 			},
 			error: () => {
-				this.magazineReportError.set(true)
-				this.magazineReportLoading.set(false)
+				this.visitorReportError.set(true)
+				this.visitorReportLoading.set(false)
 			},
 		})
 	}
