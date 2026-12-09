@@ -1,0 +1,89 @@
+name: Deploy frontend
+
+# Builds the Daily site and the Classic site on GitHub's machines and copies the
+# finished files to the VPS. The VPS never runs pnpm install or ng build
+# (that is what used to crash it).
+
+on:
+    workflow_dispatch:
+    push:
+        branches:
+            - main
+
+concurrency:
+    group: deploy-frontend
+    cancel-in-progress: false
+
+jobs:
+    deploy:
+        runs-on: ubuntu-latest
+        environment: production
+        timeout-minutes: 20
+        env:
+            DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+            DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+            DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+            DAILY_WEB_ROOT: ${{ vars.DAILY_WEB_ROOT }}
+            CLASSIC_WEB_ROOT: ${{ vars.CLASSIC_WEB_ROOT }}
+
+        steps:
+            - name: Check deploy settings
+              run: |
+                  for v in DEPLOY_HOST DEPLOY_USER DAILY_WEB_ROOT CLASSIC_WEB_ROOT; do
+                    [ -n "${!v}" ] || { echo "::error::GitHub variable $v is not set"; exit 1; }
+                  done
+
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: pnpm
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Build Daily site
+              run: |
+                  pnpm build
+                  test -f dist/triads/browser/index.html
+
+            - name: Build Classic site
+              run: |
+                  pnpm build:classic
+                  test -f dist/triads-classic/browser/index.html
+
+            - name: Configure SSH
+              run: |
+                  install -m 700 -d ~/.ssh
+                  echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+                  chmod 600 ~/.ssh/deploy_key
+                  echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+                  {
+                    echo "Host deploy"
+                    echo "  HostName $DEPLOY_HOST"
+                    echo "  User $DEPLOY_USER"
+                    echo "  Port $DEPLOY_PORT"
+                    echo "  IdentityFile ~/.ssh/deploy_key"
+                    echo "  IdentitiesOnly yes"
+                  } > ~/.ssh/config
+
+            # Overwrite in place. index.html goes last, so it never points at
+            # chunks that are not uploaded yet. Old hashed chunks are left in place
+            # (no --delete) so tabs already open can still lazy-load them.
+            - name: Upload Daily site
+              run: |
+                  rsync -rltz --exclude index.html dist/triads/browser/ "deploy:$DAILY_WEB_ROOT/"
+                  rsync -rltz dist/triads/browser/index.html "deploy:$DAILY_WEB_ROOT/index.html"
+
+            - name: Upload Classic site
+              run: |
+                  rsync -rltz --exclude index.html dist/triads-classic/browser/ "deploy:$CLASSIC_WEB_ROOT/"
+                  rsync -rltz dist/triads-classic/browser/index.html "deploy:$CLASSIC_WEB_ROOT/index.html"
